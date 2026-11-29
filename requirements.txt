@@ -1,0 +1,13 @@
+# Instalar no ambiente Python utilizado no projeto.
+# Fixar as versões exatas do ambiente original antes da entrega, se possível.
+notebook
+jupyterlab
+ipykernel
+numpy
+pandas
+scipy
+scikit-learn
+matplotlib
+soundfile
+librosa
+tensorflow
