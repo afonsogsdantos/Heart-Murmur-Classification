@@ -102,7 +102,7 @@ def build_window_manifest(recordings, window_seconds=4.0, stride_seconds=2.0, sa
     stride_frames = int(round(stride_seconds * sample_rate))
     if target_frames < 1 or stride_frames < 1:
         raise ValueError('A janela ou o avanço têm menos de uma amostra.')
-    required = {'path', 'filename', 'patient_id', 'location', 'murmur'}
+    required = {'path', 'filename', 'patient_id', 'location'}
     if not required.issubset(recordings.columns):
         raise ValueError(f'Colunas em falta: {sorted(required - set(recordings.columns))}')
 
@@ -129,7 +129,7 @@ def build_window_manifest(recordings, window_seconds=4.0, stride_seconds=2.0, sa
                 'filename': rec.filename,
                 'patient_id': str(rec.patient_id),
                 'location': rec.location,
-                'murmur': rec.murmur,
+                'murmur': getattr(rec, 'murmur', None),
                 'window_index': index,
                 'start_sample': start,
                 'stop_sample': stop,
@@ -956,3 +956,74 @@ def plot_wa_comparison(results, title, *, figsize=None):
     ax.grid(axis='x', alpha=0.2)
     fig.tight_layout()
     plt.show()
+
+
+# ============================================================================
+# Inferência em pacientes SEM rótulos (bónus)
+# Reutiliza a segmentação e a normalização da experiência principal.
+# ============================================================================
+
+def build_unlabelled_recordings(audio_dir):
+    """Descobre WAV no conjunto oculto (sem consultar rótulos).
+
+    Assume a nomenclatura CirCor <patient_id>_<auscultation>.wav. A identificação
+    do paciente é obtida antes do primeiro underscore, tal como no conjunto público.
+    Aceita também subpastas sem confundir ficheiros homónimos.
+    """
+    audio_dir = Path(audio_dir)
+    if not audio_dir.is_dir():
+        raise FileNotFoundError(f'Pasta dos WAV ocultos não encontrada: {audio_dir}')
+    files = sorted(p for p in audio_dir.rglob('*.wav') if p.is_file())
+    if not files:
+        raise FileNotFoundError(f'Não foram encontrados ficheiros WAV em {audio_dir}')
+    rows = []
+    for path in files:
+        stem = path.stem
+        patient_id = stem.split('_', 1)[0].strip()
+        if not patient_id:
+            raise ValueError(f'Nome WAV sem identificador de paciente: {path}')
+        rows.append({
+            'path': path,
+            'filename': path.relative_to(audio_dir).as_posix(),
+            'patient_id': patient_id,
+            'location': stem.split('_', 1)[1] if '_' in stem else 'N/A',
+        })
+    recordings = pd.DataFrame(rows)
+    if recordings['filename'].duplicated().any():
+        raise ValueError('Há gravações com identificadores duplicados no conjunto oculto.')
+    return recordings
+
+
+def aggregate_unlabelled_patient_probabilities(windows, probabilities):
+    """Média janela->gravação->paciente, idêntica à avaliação rotulada.
+
+    Retorna apenas patient_id,murmur no formato exigido para submissão.
+    Nenhum diagnóstico verdadeiro é usado na inferência.
+    """
+    required = {'patient_id', 'filename'}
+    if not required.issubset(windows.columns) or windows.empty:
+        raise ValueError('É necessário um manifesto não vazio com patient_id e filename.')
+    if windows[['patient_id', 'filename']].isna().any().any():
+        raise ValueError('Existem identificadores ausentes na lista de janelas.')
+    probabilities = np.asarray(probabilities, dtype='float64')
+    if (probabilities.shape != (len(windows), len(CLASSES)) or
+            not np.isfinite(probabilities).all() or
+            (probabilities < -1e-6).any() or
+            (probabilities > 1.000001).any() or
+            not np.allclose(probabilities.sum(axis=1), 1.0, atol=1e-3)):
+        raise ValueError('Probabilidades softmax inválidas ou desalinhadas.')
+    cols = [f'p_{name}' for name in CLASSES]
+    frame = windows[['patient_id', 'filename']].copy().reset_index(drop=True)
+    frame['patient_id'] = frame['patient_id'].astype(str)
+    for index, col in enumerate(cols):
+        frame[col] = probabilities[:, index]
+    by_recording = frame.groupby(['patient_id', 'filename'])[cols].mean()
+    by_patient = by_recording.groupby(level='patient_id').mean()
+    predictions = pd.DataFrame({
+        'patient_id': by_patient.index.to_numpy(dtype=str),
+        'murmur': np.asarray(CLASSES)[by_patient.to_numpy().argmax(axis=1)],
+    })
+    if (predictions['patient_id'].duplicated().any() or
+            not predictions['murmur'].isin(CLASSES).all()):
+        raise AssertionError('Cada paciente tem de receber exatamente uma classe válida.')
+    return predictions[['patient_id', 'murmur']]
