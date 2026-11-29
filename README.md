@@ -75,4 +75,4 @@ Section **11 — Previsões para o conjunto oculto** applies the model selected 
 
 Place the hidden recordings under `dataset/hidden_data/`, or change `HIDDEN_AUDIO_DIR` in that section. The loader expects names following the CirCor pattern `<patient_id>_<location>.wav`; adapt it if the hidden data use a different naming convention.
 
-The output is **`submissao_bonus.csv`**, containing exactly `patient_id,murmur`, with one row per patient. The CSV can only be generated after the hidden recordings and the saved model files are available.
+The output is **`PL2_G09_test_results.csv`**, containing exactly `ID,Murmur`, with one prediction per patient, following the official competition template.The CSV can only be generated after the hidden recordings and the saved model files are available.
