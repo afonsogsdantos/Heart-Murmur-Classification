@@ -71,8 +71,6 @@ The notebook trains the models and saves feature caches, checkpoints, normalizat
 
 ### Bonus competition
 
-Section **11 — Previsões para o conjunto oculto** applies the model selected on validation to patients without known labels, using the saved checkpoint and training normalizer. It does **not** train a new model.
+To participate in the competition, we apply it to the hidden audio samples without known labels, using the final model selected during validation and the same normalization statistics from training. We do not retrain the model or adjust any parameters using these data.
 
-Place the hidden recordings under `dataset/hidden_data/`, or change `HIDDEN_AUDIO_DIR` in that section. The loader expects names following the CirCor pattern `<patient_id>_<location>.wav`; adapt it if the hidden data use a different naming convention.
-
-The output is **`PL2_G09_test_results.csv`**, containing exactly `ID,Murmur`, with one prediction per patient, following the official competition template.The CSV can only be generated after the hidden recordings and the saved model files are available.
+Simply ensure that the results/ folder has been generated and place the WAV files from the hidden dataset in dataset/hidden_data/ (or change HIDDEN_AUDIO_DIR to the actual folder path).
